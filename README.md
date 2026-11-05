@@ -28,8 +28,8 @@ Build once, push to GitHub Container Registry (GHCR) and [Docker Hub](https://hu
 **Primary image** (same tags on both registries)
 
 ```bash
-ghcr.io/himanshuramavat/php-ci:8.4
-himanshuramavat/php-ci:8.4
+ghcr.io/himanshuramavat/php-ci:8.5
+himanshuramavat/php-ci:8.5
 ```
 
 ---
@@ -108,13 +108,13 @@ The short [Docker Hub description](./DOCKERHUB.md) is maintained separately — 
 ### GitLab CI / GitHub Actions
 
 ```yaml
-image: ghcr.io/himanshuramavat/php-ci:8.4
+image: ghcr.io/himanshuramavat/php-ci:8.5
 ```
 
 ### Pull image
 
 ```bash
-docker pull ghcr.io/himanshuramavat/php-ci:8.4
+docker pull ghcr.io/himanshuramavat/php-ci:8.5
 ```
 
 ### Run Composer
@@ -133,14 +133,15 @@ composer install
 
 | Tag | Purpose | Mutability |
 |------|----------|------------|
-| `8.4` | Primary CI PHP version | Rolling |
+| `8.5` | Primary CI PHP version | Rolling |
+| `8.4` | Supported | Rolling |
 | `8.3` | Supported | Rolling |
 | `8.2` | Supported | Rolling |
 | `8.1` | Legacy | Rolling |
-| `latest` | Alias of highest PHP built (8.4) | Rolling |
-| `8.4-v<LATEST>` | Immutable release | Fixed |
-| `8.4-deploy` | PHP 8.4 + rsync + OpenSSH client (deploy pipelines) | Rolling |
-| `8.4-deploy-v<LATEST>` | Immutable deploy release | Fixed |
+| `latest` | Alias of highest PHP built (8.5) | Rolling |
+| `8.5-v<LATEST>` | Immutable release | Fixed |
+| `8.5-deploy` | PHP 8.5 + rsync + OpenSSH client (deploy pipelines) | Rolling |
+| `8.5-deploy-v<LATEST>` | Immutable deploy release | Fixed |
 
 > Immutable tags follow `<php>-v<x.y.z>` or `<php>-deploy-v<x.y.z>`. Use the newest release from the
 > [Releases page](https://github.com/himanshuramavat/php-ci/releases) — e.g. `8.4-v<LATEST>`.
