@@ -140,7 +140,6 @@ USER ${RUN_USER}
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 CMD php -v >/dev/null 2>&1 || exit 1
 
 ARG IMAGE_VERSION=1.5.0
-ARG PHP_VERSION=8.4
 ARG SOURCE_REPOSITORY=https://github.com/himanshuramavat/php-ci
 
 LABEL maintainer="Himanshu Ramavat" \

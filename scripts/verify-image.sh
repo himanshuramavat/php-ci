@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Verify that the binary PHP version is healthy
+echo "Verifying PHP binary..."
+BINARY_VERSION=$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')
+if [[ -z "$BINARY_VERSION" ]]; then
+    echo "ERROR: Could not determine binary PHP version" >&2
+    exit 1
+fi
+echo "Binary PHP version: ${BINARY_VERSION}"
+
 REQUIRED_EXTENSIONS=(
   mysqli
   sodium
