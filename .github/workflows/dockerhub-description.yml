@@ -1,0 +1,25 @@
+name: Sync Docker Hub Description
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Update Docker Hub Description
+        uses: peter-evans/dockerhub-description@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
+          repository: himanshuramavat/php-ci
+          # Sync the short description
+          short_description: "PHP 8.1–8.5 CI image for TYPO3 & Laravel: Composer 2, common extensions, multi-arch, signed."
+          # Sync the full description from README.md (trimmed to 25k chars by action)
+          description_file: README.md
