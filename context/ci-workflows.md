@@ -14,12 +14,12 @@ All workflows live in `.github/workflows/`. Reusable composite action: `.github/
 
 ### Job: `build-and-test` (matrix)
 
-- PHP: `8.4`, `8.3`, `8.2`, `8.1` (fail-fast: false)
+- PHP: `8.5`, `8.4`, `8.3`, `8.2`, `8.1` (fail-fast: false)
 - Build with Buildx, load locally, GHA cache per PHP version
-- Report image size (warn if > 550 MB)
+- Report image size (warn if > 700 MB)
 - Trivy scan via composite action
 - Start sidecar network `phpci-test` with PostgreSQL 16, MariaDB 11, Redis 7
-- Run `verify-image.sh` inside built image
+- Run `verify-image.sh` inside built image; assert no `rsync`/`ssh` in the default image
 - Smoke tests: SQLite PDO, GD, PostgreSQL PDO, MySQL PDO, Redis extension
 - Verify Composer, git, jq, `/builds` exists
 - Composer install smoke (minimal `composer.json` in workspace mount)
@@ -45,7 +45,7 @@ All workflows live in `.github/workflows/`. Reusable composite action: `.github/
 
 - Tag push → version from `refs/tags/v*` (strip `v`)
 - Manual → `image_version` input
-- PHP matrix from input or default `8.4,8.3,8.2,8.1` (sorted desc for `latest` logic)
+- PHP matrix from input or default `8.5,8.4,8.3,8.2,8.1` (sorted desc for `latest` logic)
 
 ### Job: `build-and-push` (matrix per PHP)
 
@@ -56,8 +56,8 @@ All workflows live in `.github/workflows/`. Reusable composite action: `.github/
   - `<php>-v<version>` (immutable)
   - `latest` (only highest PHP when `push_latest=true`)
 - Provenance + SBOM enabled
+- Trivy scan of a local amd64 build **before** anything is pushed
 - Cosign keyless sign each digest
-- Trivy scan published GHCR image
 - Post-build smoke: pull from Docker Hub, check pdo_sqlite, pdo_pgsql, gd, redis, composer
 
 ### Job: `build-and-push-deploy`
@@ -75,8 +75,10 @@ All workflows live in `.github/workflows/`. Reusable composite action: `.github/
 **Triggers:** cron `0 3 * * 1` (Monday 03:00 UTC), `workflow_dispatch`
 
 Rebuilds **rolling** tags only (no immutable `-v` tags):
-- `8.4`, `8.3`, `8.2`, `8.1` + `latest` on 8.4
+- `8.5`, `8.4`, `8.3`, `8.2`, `8.1` + `latest` on 8.5
 - `8.4-deploy`
+
+Trivy scans an amd64 build before the push, so a fixable CRITICAL/HIGH CVE blocks that tag; pushed images carry provenance + SBOM, and their digests are cosign-signed.
 
 Picks up Debian/PHP base image security patches without a semver release.
 
@@ -88,21 +90,27 @@ Syncs `.github/labels.yml` taxonomy to GitHub when changed on `master`.
 
 ---
 
+## dockerhub-description.yml
+
+Syncs `DOCKERHUB.md` to the Docker Hub description when changed on `master`. `DOCKERHUB_TOKEN` needs read/write/delete scope.
+
+---
+
 ## Trivy policy
 
-- Composite action scans built/published images
+- Composite action scans built images (before push)
 - Fails on **CRITICAL** and **HIGH** fixable CVEs
 - `ignore-unfixed: true`
 - `.trivyignore` suppresses non-exploitable `linux-libc-dev` kernel-header CVEs
 
 ---
 
-## Enabling PHP 8.5
+## Enabling a new PHP version
 
-When `php:8.5-cli-bookworm` is GA:
+When `php:<version>-cli-bookworm` is GA:
 
-1. Uncomment `8.5` in `test-php-ci.yml` matrix
-2. Uncomment in `weekly-rebuild.yml` matrix
+1. Add it to the `test-php-ci.yml` matrix
+2. Add it to the `weekly-rebuild.yml` matrix **and** move the `latest` condition there
 3. Add to `publish-php-ci.yml` default PHP list / manual input docs
 4. Update `scripts/test-local.sh` default `PHP_VERSIONS`
 5. Update `CHANGELOG.md`, README, [php-ci-docs](https://github.com/himanshuramavat/php-ci-docs)

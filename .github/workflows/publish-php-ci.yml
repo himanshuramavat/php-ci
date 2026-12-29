@@ -7,13 +7,12 @@ on:
   workflow_dispatch:
     inputs:
       image_version:
-        description: 'Semantic version embedded in tags (e.g. 1.5.0)'
+        description: 'Semantic version embedded in tags (e.g. 1.6.1). No default: reusing a version overwrites its immutable tags.'
         required: true
-        default: '1.5.0'
       php_versions:
         description: 'Comma-separated PHP minor versions to build (e.g. 8.5,8.4,8.3,8.2,8.1)'
         required: true
-        default: '8.5,8.4,8.3,8.2,8.1'  
+        default: '8.5,8.4,8.3,8.2,8.1'
       push_latest:
         description: 'Push :latest tag (only applied to the highest PHP version built)'
         type: boolean
@@ -118,12 +117,33 @@ jobs:
             type=raw,value=${{ matrix.php-version }}-v${{ needs.resolve-version.outputs.image_version }}
             type=raw,value=latest,enable=${{ needs.resolve-version.outputs.push_latest == 'true' && matrix.php-version == needs.resolve-version.outputs.latest_php_version }}
 
+      - name: Build image for pre-push scan (amd64)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile
+          target: final
+          load: true
+          platforms: linux/amd64
+          tags: php-ci:scan
+          build-args: |
+            PHP_VERSION=${{ matrix.php-version }}
+            IMAGE_VERSION=${{ needs.resolve-version.outputs.image_version }}
+            SOURCE_REPOSITORY=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha,scope=php-ci-${{ matrix.php-version }}
+
+      - name: Scan image before pushing (Trivy)
+        uses: ./.github/actions/trivy-image-scan
+        with:
+          image-ref: php-ci:scan
+
       - name: Build and push image
         id: build
         uses: docker/build-push-action@v7
         with:
           context: .
           file: ./Dockerfile
+          target: final
           push: true
           platforms: linux/amd64,linux/arm64
           provenance: true
@@ -149,11 +169,6 @@ jobs:
             cosign sign --yes "${repo}@${DIGEST}"
           done
 
-      - name: Scan published image for vulnerabilities (Trivy)
-        uses: ./.github/actions/trivy-image-scan
-        with:
-          image-ref: ${{ env.GHCR_IMAGE }}:${{ matrix.php-version }}
-
       - name: Post-build smoke test (Docker Hub)
         run: |
           IMAGE="${{ env.DOCKERHUB_IMAGE }}:${{ matrix.php-version }}"
@@ -163,6 +178,7 @@ jobs:
           docker run --rm "${IMAGE}" php -m | grep -qi '^gd$'
           docker run --rm "${IMAGE}" php -m | grep -qi '^redis$'
           docker run --rm "${IMAGE}" composer --version
+          docker run --rm "${IMAGE}" sh -c '! command -v rsync && ! command -v ssh'
 
   build-and-push-deploy:
     name: Build PHP 8.4-deploy
@@ -205,6 +221,26 @@ jobs:
             type=raw,value=8.4-deploy
             type=raw,value=8.4-deploy-v${{ needs.resolve-version.outputs.image_version }}
 
+      - name: Build deploy image for pre-push scan (amd64)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile
+          target: deploy
+          load: true
+          platforms: linux/amd64
+          tags: php-ci:scan
+          build-args: |
+            PHP_VERSION=8.4
+            IMAGE_VERSION=${{ needs.resolve-version.outputs.image_version }}
+            SOURCE_REPOSITORY=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha,scope=php-ci-deploy-8.4
+
+      - name: Scan deploy image before pushing (Trivy)
+        uses: ./.github/actions/trivy-image-scan
+        with:
+          image-ref: php-ci:scan
+
       - name: Build and push deploy image
         id: build
         uses: docker/build-push-action@v7
@@ -235,11 +271,6 @@ jobs:
             echo "Signing ${repo}@${DIGEST}"
             cosign sign --yes "${repo}@${DIGEST}"
           done
-
-      - name: Scan published deploy image for vulnerabilities (Trivy)
-        uses: ./.github/actions/trivy-image-scan
-        with:
-          image-ref: ${{ env.GHCR_IMAGE }}:8.4-deploy
 
       - name: Post-build smoke test (deploy variant)
         run: |

@@ -12,6 +12,7 @@ env:
 permissions:
   contents: read
   packages: write
+  id-token: write   # keyless cosign signing via GitHub OIDC
 
 jobs:
   rebuild:
@@ -20,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Uncomment '8.5' once php:8.5-cli-bookworm is GA on Docker Hub.
+        # Highest version first; keep the `latest` condition below in step with it.
         php-version: ['8.5', '8.4', '8.3', '8.2', '8.1']
     steps:
       - name: Checkout repository
@@ -31,6 +32,9 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v3
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v4
@@ -54,16 +58,42 @@ jobs:
             ${{ env.DOCKERHUB_IMAGE }}
           tags: |
             type=raw,value=${{ matrix.php-version }}
-            type=raw,value=latest,enable=${{ matrix.php-version == '8.4' }}
+            type=raw,value=latest,enable=${{ matrix.php-version == '8.5' }}
 
-      - name: Build and push rolling image
+      - name: Build image for pre-push scan (amd64)
         uses: docker/build-push-action@v7
         with:
           context: .
           file: ./Dockerfile
+          target: final
+          load: true
+          pull: true
+          platforms: linux/amd64
+          tags: php-ci:scan
+          build-args: |
+            PHP_VERSION=${{ matrix.php-version }}
+            IMAGE_VERSION=weekly-rebuild-${{ github.run_id }}
+            SOURCE_REPOSITORY=${{ github.server_url }}/${{ github.repository }}
+            SECURITY_REFRESH=${{ github.run_id }}
+          cache-from: type=gha,scope=php-ci-weekly-rebuild-${{ matrix.php-version }}
+
+      - name: Scan image before pushing (Trivy)
+        uses: ./.github/actions/trivy-image-scan
+        with:
+          image-ref: php-ci:scan
+
+      - name: Build and push rolling image
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile
+          target: final
           push: true
           pull: true
           platforms: linux/amd64,linux/arm64
+          provenance: true
+          sbom: true
           build-args: |
             PHP_VERSION=${{ matrix.php-version }}
             IMAGE_VERSION=weekly-rebuild-${{ github.run_id }}
@@ -74,10 +104,16 @@ jobs:
           cache-from: type=gha,scope=php-ci-weekly-rebuild-${{ matrix.php-version }}
           cache-to: type=gha,mode=max,scope=php-ci-weekly-rebuild-${{ matrix.php-version }}
 
-      - name: Scan published image for vulnerabilities (Trivy)
-        uses: ./.github/actions/trivy-image-scan
-        with:
-          image-ref: ${{ env.GHCR_IMAGE }}:${{ matrix.php-version }}
+      - name: Sign pushed images (cosign keyless)
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          for tag in ${TAGS}; do
+            repo="${tag%%:*}"
+            echo "Signing ${repo}@${DIGEST}"
+            cosign sign --yes "${repo}@${DIGEST}"
+          done
 
   rebuild-deploy:
     name: Rebuild and push rolling 8.4-deploy tag
@@ -91,6 +127,9 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v3
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v4
@@ -115,7 +154,30 @@ jobs:
           tags: |
             type=raw,value=8.4-deploy
 
+      - name: Build deploy image for pre-push scan (amd64)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile
+          target: deploy
+          load: true
+          pull: true
+          platforms: linux/amd64
+          tags: php-ci:scan
+          build-args: |
+            PHP_VERSION=8.4
+            IMAGE_VERSION=weekly-rebuild-${{ github.run_id }}
+            SOURCE_REPOSITORY=${{ github.server_url }}/${{ github.repository }}
+            SECURITY_REFRESH=${{ github.run_id }}
+          cache-from: type=gha,scope=php-ci-weekly-rebuild-deploy-8.4
+
+      - name: Scan deploy image before pushing (Trivy)
+        uses: ./.github/actions/trivy-image-scan
+        with:
+          image-ref: php-ci:scan
+
       - name: Build and push rolling deploy image
+        id: build
         uses: docker/build-push-action@v7
         with:
           context: .
@@ -124,6 +186,8 @@ jobs:
           push: true
           pull: true
           platforms: linux/amd64,linux/arm64
+          provenance: true
+          sbom: true
           build-args: |
             PHP_VERSION=8.4
             IMAGE_VERSION=weekly-rebuild-${{ github.run_id }}
@@ -134,7 +198,13 @@ jobs:
           cache-from: type=gha,scope=php-ci-weekly-rebuild-deploy-8.4
           cache-to: type=gha,mode=max,scope=php-ci-weekly-rebuild-deploy-8.4
 
-      - name: Scan published deploy image for vulnerabilities (Trivy)
-        uses: ./.github/actions/trivy-image-scan
-        with:
-          image-ref: ${{ env.GHCR_IMAGE }}:8.4-deploy
+      - name: Sign pushed images (cosign keyless)
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          for tag in ${TAGS}; do
+            repo="${tag%%:*}"
+            echo "Signing ${repo}@${DIGEST}"
+            cosign sign --yes "${repo}@${DIGEST}"
+          done

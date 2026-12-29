@@ -68,8 +68,9 @@ Full documentation is published at **[php-ci docs](https://himanshuramavat.githu
 
 The docs site source lives in the separate [php-ci-docs](https://github.com/himanshuramavat/php-ci-docs) repository.
 
-The short [Docker Hub description](./DOCKERHUB.md) is maintained separately — copy it to
-[hub.docker.com/r/himanshuramavat/php-ci](https://hub.docker.com/r/himanshuramavat/php-ci) when it changes.
+The short [Docker Hub description](./DOCKERHUB.md) is maintained separately and synced to
+[hub.docker.com/r/himanshuramavat/php-ci](https://hub.docker.com/r/himanshuramavat/php-ci) by
+`.github/workflows/dockerhub-description.yml` when it changes on `master`.
 
 ---
 
@@ -136,12 +137,12 @@ composer install
 | `8.5` | Primary CI PHP version | Rolling |
 | `8.4` | Supported | Rolling |
 | `8.3` | Supported | Rolling |
-| `8.2` | Supported | Rolling |
-| `8.1` | Legacy | Rolling |
+| `8.2` | Legacy (upstream security support ends 2026-12-31) | Rolling |
+| `8.1` | Legacy (upstream end-of-life since 2025-12-31) | Rolling |
 | `latest` | Alias of highest PHP built (8.5) | Rolling |
 | `8.5-v<LATEST>` | Immutable release | Fixed |
-| `8.5-deploy` | PHP 8.5 + rsync + OpenSSH client (deploy pipelines) | Rolling |
-| `8.5-deploy-v<LATEST>` | Immutable deploy release | Fixed |
+| `8.4-deploy` | PHP 8.4 + rsync + OpenSSH client (deploy pipelines) | Rolling |
+| `8.4-deploy-v<LATEST>` | Immutable deploy release | Fixed |
 
 > Immutable tags follow `<php>-v<x.y.z>` or `<php>-deploy-v<x.y.z>`. Use the newest release from the
 > [Releases page](https://github.com/himanshuramavat/php-ci/releases) — e.g. `8.4-v<LATEST>`.
@@ -290,6 +291,7 @@ Build immediately fails if:
 │   │   ├── test-php-ci.yml
 │   │   ├── publish-php-ci.yml
 │   │   ├── weekly-rebuild.yml
+│   │   ├── dockerhub-description.yml
 │   │   └── labels.yml
 │   ├── dependabot.yml
 │   ├── labels.yml
@@ -402,8 +404,10 @@ docker build \
   -t php-ci:8.4-extras .
 ```
 
-Extras are compiled best-effort while the build toolchain is present; extensions needing
-extra system libraries (e.g. `ldap`, `imagick`) may require a downstream `FROM` layer.
+Extras are installed with
+[`install-php-extensions`](https://github.com/mlocati/docker-php-extension-installer), which also
+resolves system libraries. The installer ships in the image, so a downstream `FROM` layer can call
+it too.
 
 ---
 
@@ -422,9 +426,8 @@ PHP 8.3:
 ```bash
 DOCKER_BUILDKIT=1 docker build \
 --build-arg PHP_VERSION=8.3 \
---build-arg IMAGE_VERSION=1.5.0 \
+--build-arg IMAGE_VERSION=1.6.0 \
 -t ghcr.io/himanshuramavat/php-ci:8.3 \
--t ghcr.io/himanshuramavat/php-ci:latest \
 .
 ```
 
@@ -442,7 +445,7 @@ PHP 8.1:
 ```bash
 DOCKER_BUILDKIT=1 docker build \
 --build-arg PHP_VERSION=8.1 \
---build-arg IMAGE_VERSION=1.5.0 \
+--build-arg IMAGE_VERSION=1.6.0 \
 -t ghcr.io/himanshuramavat/php-ci:8.1 \
 .
 ```
@@ -463,8 +466,6 @@ echo "$GITHUB_TOKEN" | docker login ghcr.io \
 
 ```bash
 docker push ghcr.io/himanshuramavat/php-ci:8.3
-
-docker push ghcr.io/himanshuramavat/php-ci:latest
 ```
 
 ---

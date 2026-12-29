@@ -5,29 +5,35 @@
 # Build (PHP 8.5):
 #   docker build \
 #     --build-arg PHP_VERSION=8.5 \
-#     --build-arg IMAGE_VERSION=1.5.0 \
+#     --build-arg IMAGE_VERSION=1.6.0 \
 #     -t ghcr.io/himanshuramavat/php-ci:8.5 .
 #
 #   docker build \
 #     --build-arg PHP_VERSION=8.4 \
-#     --build-arg IMAGE_VERSION=1.5.0 \
+#     --build-arg IMAGE_VERSION=1.6.0 \
 #     -t ghcr.io/himanshuramavat/php-ci:8.4 .
 #
 # Build (PHP 8.3):
 #   docker build \
 #     --build-arg PHP_VERSION=8.3 \
-#     --build-arg IMAGE_VERSION=1.5.0 \
+#     --build-arg IMAGE_VERSION=1.6.0 \
 #     -t ghcr.io/himanshuramavat/php-ci:8.3 .
 #
 # Build (PHP 8.1):
 #   docker build \
 #     --build-arg PHP_VERSION=8.1 \
-#     --build-arg IMAGE_VERSION=1.5.0 \
+#     --build-arg IMAGE_VERSION=1.6.0 \
 #     -t ghcr.io/himanshuramavat/php-ci:8.1 .
 # -----------------------------------------------------------------------------
 
 ARG PHP_VERSION=8.4
-ARG IMAGE_VERSION=1.5.0
+ARG IMAGE_VERSION=1.6.0
+
+# -----------------------------------------------------------------------------
+# Extension installer (binary-only image). Pinned by version + digest for
+# supply-chain integrity; bumped deliberately via Dependabot.
+# -----------------------------------------------------------------------------
+FROM mlocati/php-extension-installer:2.13.4@sha256:584fcc217b94a10187367552f6571cd8680ee4bf22bd752f1087a7d55e35e7de AS extension-installer
 
 # -----------------------------------------------------------------------------
 # Stage 1: PHP runtime with compiled extensions (single compile layer)
@@ -44,6 +50,8 @@ ENV DEBIAN_FRONTEND=noninteractive \
 # These are installed via the extension installer.
 ARG EXTRA_EXTENSIONS=""
 
+COPY --from=extension-installer /usr/bin/install-php-extensions /usr/local/bin/install-php-extensions
+
 # Runtime libraries and extension installation.
 # We use mlocati/docker-php-extension-installer to handle complex dependencies
 # and version-specific quirks (especially for PHP 8.5).
@@ -59,9 +67,6 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
         jq \
         unzip \
         zip; \
-    # Install the extension installer
-    curl -sSL https://github.com/mlocati/docker-php-extension-installer/releases/latest/download/install-php-extensions -o /usr/local/bin/install-php-extensions; \
-    chmod +x /usr/local/bin/install-php-extensions; \
     # Install standard extensions (Opcache is built-in for PHP 8.5, handled automatically by installer)
     install-php-extensions \
         bcmath \
@@ -75,16 +80,20 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
         pgsql \
         xml \
         zip \
-        redis; \
+        redis-6.3.0; \
     # Install optional extra extensions if provided
     if [ -n "${EXTRA_EXTENSIONS}" ]; then \
         install-php-extensions ${EXTRA_EXTENSIONS}; \
     fi; \
     apt-get autoremove -y -qq; \
-    rm -rf /tmp/* /var/tmp/* /usr/src/php*
+    # Keep /usr/src/php.tar.xz: downstream docker-php-ext-install needs it, and it
+    # lives in a base image layer, so deleting it would not save any space.
+    rm -rf /tmp/* /var/tmp/* /usr/src/php
 
-# Git safe.directory for CI checkouts mounted from host or cloned in pipeline
-RUN git config --global --add safe.directory '*'
+# Git safe.directory for CI checkouts mounted from host or cloned in pipeline.
+# --system (not --global) so it applies to every user and any $HOME: GitHub
+# container jobs override HOME, and RUN_USER images do not run as root.
+RUN git config --system --add safe.directory '*'
 
 # -----------------------------------------------------------------------------
 # Stage 2: Composer binary (no duplicate Composer install logic)
@@ -93,9 +102,9 @@ RUN git config --global --add safe.directory '*'
 FROM composer:2.10 AS composer-bin
 
 # -----------------------------------------------------------------------------
-# Final image: PHP runtime + Composer + fail-fast validation
+# Shared base of the published images: PHP runtime + Composer + validation
 # -----------------------------------------------------------------------------
-FROM php-runtime AS final
+FROM php-runtime AS ci-base
 
 # Refresh OS security patches on top of the cached runtime. This layer sits AFTER
 # the expensive extension-compile layer, so busting it (via SECURITY_REFRESH) lets
@@ -124,22 +133,24 @@ RUN --mount=type=cache,target=/tmp/composer-cache,sharing=locked \
 WORKDIR /builds
 
 # Default runs as root (most CI executors expect it). Set RUN_USER to a non-root
-# name to create that user and hand it /builds + the Composer cache, for orgs that
+# name to create that user (if it does not exist yet) and hand it /builds + the
+# Composer cache, for orgs that
 # forbid root containers. Default behaviour is unchanged.
 ARG RUN_USER=root
 RUN set -eux; \
     if [ "${RUN_USER}" != "root" ]; then \
-        useradd --create-home --shell /bin/bash "${RUN_USER}"; \
+        id -u "${RUN_USER}" >/dev/null 2>&1 \
+            || useradd --create-home --shell /bin/bash "${RUN_USER}"; \
         mkdir -p /builds /tmp/composer-cache; \
-        chown -R "${RUN_USER}:${RUN_USER}" /builds /tmp/composer-cache; \
+        chown -R "${RUN_USER}:" /builds /tmp/composer-cache; \
     fi
 USER ${RUN_USER}
 
 # Informational only: low value for ephemeral CI containers, but useful when the
 # image is reused in long-running dev environments / orchestrators.
-HEALTHCHECK --interval=30s --timeout=5s --retries=3 CMD php -v >/dev/null 2>&1 || exit 1
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 CMD ["php", "-v"]
 
-ARG IMAGE_VERSION=1.5.0
+ARG IMAGE_VERSION=1.6.0
 ARG SOURCE_REPOSITORY=https://github.com/himanshuramavat/php-ci
 
 LABEL maintainer="Himanshu Ramavat" \
@@ -155,7 +166,7 @@ LABEL maintainer="Himanshu Ramavat" \
 # Build: docker build --target deploy -t php-ci:8.4-deploy .
 # Published as :8.4-deploy (not part of default :8.4).
 # -----------------------------------------------------------------------------
-FROM final AS deploy
+FROM ci-base AS deploy
 
 USER root
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
@@ -172,3 +183,9 @@ RUN chmod +x /usr/local/bin/verify-deploy-image.sh && /usr/local/bin/verify-depl
 
 ARG RUN_USER=root
 USER ${RUN_USER}
+
+# -----------------------------------------------------------------------------
+# Default image. MUST stay the last stage: a build without --target produces the
+# last stage, and the default image must not contain the deploy tooling.
+# -----------------------------------------------------------------------------
+FROM ci-base AS final

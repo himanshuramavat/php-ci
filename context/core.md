@@ -33,11 +33,11 @@ Tags are identical on both registries. Prefer GHCR in CI to avoid Docker Hub ano
 
 | Version | Status | Notes |
 |---|---|---|
-| 8.4 | Primary | `latest` alias; deploy variant only on 8.4 |
+| 8.5 | Primary | `latest` alias |
+| 8.4 | Supported | `Dockerfile` default; deploy variant only on 8.4 |
 | 8.3 | Supported | |
-| 8.2 | Supported | Common for TYPO3 13.x matrices |
-| 8.1 | Legacy | |
-| 8.5 | Planned | Commented out in workflows — enable when `php:8.5-cli-bookworm` is GA |
+| 8.2 | Legacy | Upstream security support ends 2026-12-31; common for TYPO3 13.x matrices |
+| 8.1 | Legacy | Upstream end-of-life since 2025-12-31 |
 
 ---
 
@@ -46,12 +46,12 @@ Tags are identical on both registries. Prefer GHCR in CI to avoid Docker Hub ano
 | Pattern | Example | Mutability | When to use |
 |---|---|---|---|
 | Rolling minor | `8.4` | Rebuilt weekly | Dev / main-branch CI |
-| Immutable release | `8.4-v1.5.0` | Fixed at publish | Production pin |
-| `latest` | `latest` | Rolling | Alias of highest PHP (8.4) |
+| Immutable release | `8.4-v1.6.0` | Fixed at publish | Production pin |
+| `latest` | `latest` | Rolling | Alias of highest PHP (8.5) |
 | Deploy rolling | `8.4-deploy` | Weekly | Deploy stages only |
-| Deploy immutable | `8.4-deploy-v1.5.0` | Fixed | Pinned deploy pipelines |
+| Deploy immutable | `8.4-deploy-v1.6.0` | Fixed | Pinned deploy pipelines |
 
-Current release pinned by downstream consumers: **1.5.0** (check `CHANGELOG.md` for latest).
+Current release pinned by downstream consumers: **1.6.0** (check `CHANGELOG.md` for latest).
 
 ---
 
@@ -91,7 +91,7 @@ Current release pinned by downstream consumers: **1.5.0** (check `CHANGELOG.md` 
 ```bash
 # From repository root
 
-# Full local suite (8.4 8.3 8.2 8.1 + deploy)
+# Full local suite (8.5 8.4 8.3 8.2 8.1 + deploy)
 ./test-local.sh
 
 # Single version
