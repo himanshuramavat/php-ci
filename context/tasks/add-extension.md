@@ -10,11 +10,8 @@ Update **all three** — missing any one lets broken images ship:
 
 In the `php-runtime` stage `RUN` block:
 
-- Add required `-dev` apt packages **before** `docker-php-ext-install`
-- Add `docker-php-ext-configure` if needed (see `gd`, `intl` patterns)
-- Add extension name to `docker-php-ext-install` list
-
-For PECL extensions, follow the `redis` pattern (`pecl install` + `docker-php-ext-enable`).
+- Add the extension name to the `install-php-extensions` list; it resolves system libraries itself
+- Pin PECL extensions to a version (`redis-6.3.0` pattern)
 
 ### 2. `scripts/verify-image.sh`
 
@@ -49,9 +46,8 @@ Prefer **not** bloating the default image:
 docker build --build-arg EXTRA_EXTENSIONS="soap xsl pcntl" -t php-ci:custom .
 ```
 
-- Compiled best-effort in Dockerfile when `EXTRA_EXTENSIONS` is non-empty
+- Installed with `install-php-extensions` when `EXTRA_EXTENSIONS` is non-empty
 - **Do not** add to `verify-image.sh` unless promoting to default image
-- Extensions needing extra system libs may fail — document or add apt packages
 
 ---
 
@@ -76,7 +72,8 @@ docker run --rm php-ci:8.4-deploy /usr/local/bin/verify-deploy-image.sh
 
 Beyond the three-file rule:
 
-- Uncomment/add matrix rows in `test-php-ci.yml`, `weekly-rebuild.yml`, `publish-php-ci.yml`
+- Add matrix rows in `test-php-ci.yml`, `weekly-rebuild.yml`, `publish-php-ci.yml`
+- Move the `latest` condition in `weekly-rebuild.yml` to the new highest version
 - Update `scripts/test-local.sh` default `PHP_VERSIONS`
 - `CHANGELOG.md` + README + docs repo https://github.com/himanshuramavat/php-ci-docs
 
@@ -85,5 +82,6 @@ Beyond the three-file rule:
 ## Do not
 
 - Add Node.js, nginx, or database servers to the default image
-- Add `rsync`/`openssh-client` to `final` target — use `deploy` target
+- Add `rsync`/`openssh-client` to `ci-base`/`final` — use the `deploy` target
+- Put any stage after `final` in the `Dockerfile` — the last stage is the default image
 - Skip `verify-image.sh` — it is the contract with CI smoke tests

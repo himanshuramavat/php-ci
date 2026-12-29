@@ -37,7 +37,7 @@ Prefer `context/` over re-reading the full README unless you need consumer copy-
 ```text
 .
 ├── AGENTS.md
-├── Dockerfile                    # php-runtime → final → deploy
+├── Dockerfile                    # php-runtime → ci-base → deploy / final (default, last)
 ├── scripts/
 │   ├── verify-image.sh           # fail-fast extension list (must stay in sync)
 │   ├── verify-deploy-image.sh
@@ -47,7 +47,8 @@ Prefer `context/` over re-reading the full README unless you need consumer copy-
 ├── .github/workflows/
 │   ├── test-php-ci.yml
 │   ├── publish-php-ci.yml
-│   └── weekly-rebuild.yml
+│   ├── weekly-rebuild.yml
+│   └── dockerhub-description.yml
 └── context/                      # agent context (this tree)
 ```
 

@@ -11,6 +11,7 @@ for PHP_VERSION in ${PHP_VERSIONS}; do
   IMAGE="php-ci:test-${PHP_VERSION}"
   echo "==> Building ${IMAGE}"
   DOCKER_BUILDKIT=1 docker build \
+    --target final \
     --build-arg PHP_VERSION="${PHP_VERSION}" \
     --build-arg IMAGE_VERSION="local" \
     --build-arg SOURCE_REPOSITORY="local" \
@@ -19,6 +20,9 @@ for PHP_VERSION in ${PHP_VERSIONS}; do
 
   echo "==> Verifying image (${PHP_VERSION})"
   docker run --rm "${IMAGE}" /usr/local/bin/verify-image.sh
+
+  echo "==> Default image has no deploy tooling (${PHP_VERSION})"
+  docker run --rm "${IMAGE}" sh -c '! command -v rsync && ! command -v ssh'
 
   echo "==> SQLite PDO smoke test (${PHP_VERSION})"
   docker run --rm "${IMAGE}" php -r '

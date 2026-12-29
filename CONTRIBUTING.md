@@ -29,7 +29,7 @@ trivy image php-ci:test-8.4                           # CVE scan (matches CI)
 
 ## Adding a PHP extension
 
-The extension list lives in **two** places that must stay in sync — update **both**:
+The extension list lives in **three** places that must stay in sync — update **all**:
 
 1. **`Dockerfile`** — add to the `install-php-extensions` list.
 2. **`scripts/verify-image.sh`** — add to `REQUIRED_EXTENSIONS` so the build fails fast if it
@@ -91,9 +91,9 @@ Releases are immutable tags published by `.github/workflows/publish-php-ci.yml`:
 Rolling tags are additionally rebuilt weekly by `.github/workflows/weekly-rebuild.yml` to pick
 up Debian/PHP base updates.
 
-5. If `DOCKERHUB.md` changed, paste its contents into the
-   [Docker Hub repository description](https://hub.docker.com/r/himanshuramavat/php-ci)
-   (Docker Hub does not auto-sync this file).
+`DOCKERHUB.md` is synced to the
+[Docker Hub repository description](https://hub.docker.com/r/himanshuramavat/php-ci) by
+`.github/workflows/dockerhub-description.yml` when it changes on `master`.
 
 ## Labels
 

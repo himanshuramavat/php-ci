@@ -1,0 +1,21 @@
+image: ghcr.io/himanshuramavat/php-ci:8.5
+
+stages:
+  - lint
+  - test
+
+phpcs:
+  stage: lint
+  script:
+    - composer install
+    - vendor/bin/phpcs
+
+phpunit:
+  stage: test
+  parallel:
+    matrix:
+      - PHP_VERSION: [8.2, 8.3, 8.4, 8.5]
+  image: ghcr.io/himanshuramavat/php-ci:${PHP_VERSION}
+  script:
+    - composer install
+    - vendor/bin/phpunit

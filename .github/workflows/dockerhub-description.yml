@@ -1,0 +1,31 @@
+name: Sync Docker Hub Description
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - DOCKERHUB.md
+      - .github/workflows/dockerhub-description.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    name: Sync Docker Hub description
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # DOCKERHUB_TOKEN needs read/write/delete scope to edit the description.
+      - name: Update Docker Hub description
+        uses: peter-evans/dockerhub-description@v5
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          repository: himanshuramavat/php-ci
+          # Docker Hub limits the short description to 100 bytes.
+          short-description: "PHP 8.1-8.5 CI image for TYPO3 & Laravel: Composer 2, common extensions, multi-arch, signed."
+          readme-filepath: ./DOCKERHUB.md

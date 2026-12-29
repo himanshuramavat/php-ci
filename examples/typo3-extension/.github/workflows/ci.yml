@@ -1,0 +1,28 @@
+name: CI
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/himanshuramavat/php-ci:8.5
+    steps:
+      - uses: actions/checkout@v4
+      - run: composer install
+      - run: vendor/bin/phpcs
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        php: [8.2, 8.3, 8.4, 8.5]
+    container:
+      image: ghcr.io/himanshuramavat/php-ci:${{ matrix.php }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: composer install
+      - run: vendor/bin/phpunit

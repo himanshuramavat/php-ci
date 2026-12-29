@@ -1,6 +1,6 @@
 # php-ci — Architecture
 
-Docker multi-stage build. Single `Dockerfile`, three meaningful targets.
+Docker multi-stage build. Single `Dockerfile`, two published targets: `final` (default) and `deploy`.
 
 ---
 
@@ -8,21 +8,24 @@ Docker multi-stage build. Single `Dockerfile`, three meaningful targets.
 
 ```text
 php:${PHP_VERSION}-cli-bookworm  (AS php-runtime)
-    ↓ compile extensions, apt packages, purge PHPIZE_DEPS
+    ↓ apt packages, extensions via install-php-extensions (pinned installer image)
 composer:2.10                    (AS composer-bin)
     ↓ COPY /usr/bin/composer only
-php-runtime                      (AS final)     ← default image :8.4 etc.
+php-runtime                      (AS ci-base)   ← shared base, not published
     ↓ verify-image.sh at build time
-final                            (AS deploy)    ← :8.4-deploy only
-    ↓ + rsync, openssh-client, verify-deploy-image.sh
+    ├─ ci-base                   (AS deploy)    ← :8.4-deploy only
+    │    + rsync, openssh-client, verify-deploy-image.sh
+    └─ ci-base                   (AS final)     ← default image :8.5, :8.4 etc.; LAST stage
 ```
 
 ### Stage 1: `php-runtime`
 
 - Base: `php:${PHP_VERSION}-cli-bookworm` (Debian bookworm)
-- Installs runtime + build deps, compiles core extensions, PECL `redis-6.3.0`
-- Purges `${PHPIZE_DEPS}` in same layer to keep image lean
-- `git config --global safe.directory '*'` for CI checkouts
+- Installs core extensions and PECL `redis-6.3.0` with `install-php-extensions`, copied from
+  `mlocati/php-extension-installer` (pinned by version + digest, bumped via Dependabot)
+- The compile toolchain (`PHPIZE_DEPS`: gcc, make, …) stays: it is in a base image layer, so
+  purging it here would not shrink the image
+- `git config --system safe.directory '*'` for CI checkouts (any user, any `$HOME`)
 - BuildKit apt/composer caches: `--mount=type=cache`
 
 ### Stage 2: `composer-bin`
@@ -30,7 +33,7 @@ final                            (AS deploy)    ← :8.4-deploy only
 - Copies Composer binary from pinned `composer:2.10` (not rolling `composer:2`)
 - Minor bumped deliberately via Dependabot
 
-### Stage 3: `final` (default target)
+### Stage 3: `ci-base` (shared, not published)
 
 - Copies Composer + `scripts/verify-image.sh`
 - Runs `verify-image.sh` during build — **image build fails if validation fails**
@@ -41,10 +44,17 @@ final                            (AS deploy)    ← :8.4-deploy only
 
 ### Stage 4: `deploy` (opt-in)
 
-- `FROM final AS deploy`
+- `FROM ci-base AS deploy`
 - Switches to `root`, installs `openssh-client` + `rsync`
 - Runs `verify-deploy-image.sh` (chains base `verify-image.sh` + deploy tools)
 - **Never** add deploy packages to the default `:8.4` image
+
+### Stage 5: `final` (default target)
+
+- `FROM ci-base AS final`, adds nothing
+- **Must stay the last stage** — `docker build` without `--target` builds the last stage. Up to
+  1.6.0 `deploy` was last, so default tags shipped `rsync` + `ssh` by mistake
+- Workflows also set `target: final` explicitly
 
 ---
 
@@ -53,9 +63,9 @@ final                            (AS deploy)    ← :8.4-deploy only
 | Arg | Default | Purpose |
 |---|---|---|
 | `PHP_VERSION` | `8.4` | PHP minor to build |
-| `IMAGE_VERSION` | `1.5.0` | Embedded in OCI labels / publish metadata |
+| `IMAGE_VERSION` | `1.6.0` | Embedded in OCI labels / publish metadata |
 | `SOURCE_REPOSITORY` | upstream URL | OCI `image.source` label |
-| `EXTRA_EXTENSIONS` | `""` | Space-separated extra core extensions (best-effort compile) |
+| `EXTRA_EXTENSIONS` | `""` | Space-separated extra core extensions (via `install-php-extensions`) |
 | `RUN_USER` | `root` | Non-root runtime user when set to e.g. `www-data` |
 
 Examples:
@@ -71,7 +81,7 @@ docker build --build-arg EXTRA_EXTENSIONS="soap xsl pcntl" -t php-ci:extras .
 docker build --target deploy --build-arg PHP_VERSION=8.4 -t php-ci:8.4-deploy .
 ```
 
-Extensions needing extra system libraries (`ldap`, `imagick`) may require a downstream `FROM` layer — not all work via `EXTRA_EXTENSIONS` alone.
+`install-php-extensions` resolves system libraries itself and also ships in the image for downstream `FROM` layers.
 
 ---
 
@@ -87,6 +97,7 @@ Checks:
 - Every entry in `REQUIRED_EXTENSIONS` is loaded
 - `opcache` present
 - `composer`, `git`, `jq` available
+- git `safe.directory` set system-wide
 
 `scripts/verify-deploy-image.sh` additionally checks `rsync` and `ssh`.
 
@@ -99,14 +110,14 @@ Checks:
 | Root default user | GitHub Actions / GitLab CI executors expect root; avoids permission issues |
 | PHP-only image | Keeps size down; Node belongs in separate job |
 | Composer copied, not installed via apt | Smaller, matches official Composer image |
-| Multi-stage | Smaller final image; compile toolchain not shipped |
+| Multi-stage | Composer and installer are copied in from pinned images |
 | Build-time validation | Broken images never reach registry |
 | Deploy as separate target/tag | Test/lint jobs stay lean; deploy tooling opt-in |
 | Pinned Composer minor | Reproducible builds; Dependabot bumps deliberately |
 | `linux/arm64` on publish | Multi-arch via QEMU in publish + weekly workflows |
 | OS package upgrades at build time | Rolling tags favour current Debian fixes; pin an immutable digest for repeatability |
 
-Soft image size limit in CI: **550 MB** (warning, not hard fail).
+Soft image size limit in CI: **700 MB** (warning, not hard fail). The official PHP base image accounts for most of the size.
 
 ---
 

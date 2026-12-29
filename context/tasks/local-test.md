@@ -10,14 +10,15 @@ From the repository root:
 ./test-local.sh
 ```
 
-Wrapper calls `scripts/test-local.sh`. Default `PHP_VERSIONS="8.4 8.3 8.2 8.1"`.
+Wrapper calls `scripts/test-local.sh`. Default `PHP_VERSIONS="8.5 8.4 8.3 8.2 8.1"`.
 
 Per version:
 1. `docker build` with `PHP_VERSION` build arg
 2. `verify-image.sh` inside container
-3. SQLite PDO smoke
-4. GD smoke
-5. Composer install smoke
+3. No `rsync`/`ssh` in the default image
+4. SQLite PDO smoke
+5. GD smoke
+6. Composer install smoke
 
 Then builds `8.4-deploy` and runs `verify-deploy-image.sh`.
 
@@ -94,6 +95,5 @@ Or push a branch and let GitHub Actions run the full matrix.
 | Symptom | Likely cause |
 |---|---|
 | Build fails at `verify-image.sh` | Extension not compiled or missing from `REQUIRED_EXTENSIONS` |
-| `pecl install` fails | Missing apt `-dev` package or wrong PECL version pin |
-| Image huge | Forgot to purge `PHPIZE_DEPS` in same RUN layer |
+| `install-php-extensions` fails | Unsupported extension/PHP combination or wrong PECL version pin |
 | Deploy verify fails | Built without `--target deploy` |

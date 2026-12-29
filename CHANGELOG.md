@@ -5,6 +5,35 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- **Default images no longer contain `rsync` and `openssh-client`.** They were shipped by mistake
+  (see Fixed). Jobs that relied on them should use `8.4-deploy`.
+- `latest` now stays on PHP 8.5; the weekly rebuild previously moved it back to 8.4.
+- The `php.version` image label now holds the full PHP version (e.g. `8.4.29`, was `8.4`).
+- `install-php-extensions` is copied from a version- and digest-pinned image instead of being
+  downloaded from `latest`; PECL `redis` is pinned to 6.3.0 again.
+- Images are scanned with Trivy before they are pushed, not after.
+- Raised the soft image size limit in CI from 550 MB to 700 MB.
+- The manual publish workflow no longer has a default version, which could overwrite an existing
+  immutable tag.
+
+### Added
+
+- Cosign signatures and SBOM attestations for the images pushed by the weekly rebuild.
+- Automatic sync of `DOCKERHUB.md` to the Docker Hub description.
+- TYPO3 and Laravel example projects.
+
+### Fixed
+
+- Default tags were built from the `deploy` stage because it was the last one in the `Dockerfile`.
+- Git "dubious ownership" errors when `HOME` is overridden (GitHub container jobs) or the image
+  runs as a non-root user: `safe.directory` is now set system-wide.
+- `--build-arg RUN_USER=www-data` failed because the user already exists in the base image.
+- `docker-php-ext-install` failed in downstream images because the PHP source archive was deleted.
+
 ## [1.6.0] - 2026-10-28
 
 ### Added
